@@ -1,0 +1,30 @@
+# Build output
+dist/
+build/
+
+# Java binaries
+*.jar
+
+# Native libs
+*.dll
+
+# Installer / JDK
+setting/*.msi
+jdk*/
+java*/
+
+# IDE
+.nb/
+.idea/
+*.iml
+
+lib/
+lib32/
+
+# tambahan selain default laravel
+
+# folder setting
+setting/
+
+# folder webapps
+webapps/

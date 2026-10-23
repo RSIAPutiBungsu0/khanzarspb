@@ -1626,6 +1626,35 @@ public final class sekuel {
         }
         return tanggal;
     }
+    
+    public java.sql.Date cariTanggalLahir (String sql, String data){
+        java.sql.Date tanggalLahir = null;
+        try {
+            ps = connect.prepareStatement(sql);
+            try {
+                ps.setString(1, data);
+                rs = ps.executeQuery();
+                
+                if(rs.next()){
+                    tanggalLahir = rs.getDate(1);
+                }
+            } catch (Exception e){
+                System.out.println("Notifikasi : "+e);
+            } finally {
+                if(rs != null){
+                    rs.close();
+                }
+                
+                if(ps != null){
+                    ps.close();
+                }
+            }
+        } catch (Exception e){
+            System.out.println("Notifikasi : " + e);
+        }
+        
+        return tanggalLahir;
+    }
 
     public Integer cariInteger(String sql){
         angka=0;

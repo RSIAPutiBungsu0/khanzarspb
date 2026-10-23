@@ -28,3 +28,6 @@ setting/
 
 # folder webapps
 webapps/
+
+# folder conf webapps
+webapps/conf/

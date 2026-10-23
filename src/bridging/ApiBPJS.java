@@ -49,6 +49,12 @@ public class ApiBPJS {
         try {
             Key = koneksiDB.SECRETKEYAPIBPJS();
             Consid = koneksiDB.CONSIDAPIBPJS();
+            System.out.println("DEBUG Consid=[" + Consid + "] len=" + Consid.length());
+            System.out.println("DEBUG Key=[" + Key + "] len=" + Key.length());
+            java.io.File f = new java.io.File("setting/database.xml");
+            System.out.println("DEBUG absolute path = " + f.getAbsolutePath());
+            System.out.println("DEBUG file exists = " + f.exists());
+            System.out.println("DEBUG last modified = " + new java.util.Date(f.lastModified()));
         } catch (Exception ex) {
             System.out.println("Notifikasi : "+ex);
         }

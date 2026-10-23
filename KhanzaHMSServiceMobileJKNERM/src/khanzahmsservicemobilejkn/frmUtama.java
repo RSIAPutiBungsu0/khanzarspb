@@ -33,7 +33,7 @@ public class frmUtama extends javax.swing.JFrame {
     private  Connection koneksi=koneksiDB.condb();
     private  sekuel Sequel=new sekuel();
     private  String requestJson,URL="",utc="",link="",datajam="",
-              nol_jam = "",nol_menit = "",nol_detik = "",jam="",menit="",detik="",hari="",noresep="",task3="",task4="",task5="",task6="",task7="",task99="",
+              nol_jam = "",nol_menit = "",nol_detik = "",jam="",menit="",detik="",hari="",noresep="",task2="",task1="",task3="",task4="",task5="",task6="",task7="",task99="",
               kodepoli="",kodedokter="",kodebpjs=Sequel.cariIsi("select password_asuransi.kd_pj from password_asuransi");
     private  ApiMobileJKN api=new ApiMobileJKN();
     private  HttpHeaders headers;
@@ -44,7 +44,7 @@ public class frmUtama extends javax.swing.JFrame {
     private  PreparedStatement ps,ps2,ps3;
     private  ResultSet rs,rs2,rs3;
     private  Calendar cal = Calendar.getInstance();
-    private  int day = cal.get(Calendar.DAY_OF_WEEK);
+    private  int day = cal.get(Calendar.DAY_OF_WEEK),modulus=0;
     private  SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
     private  SimpleDateFormat tanggalFormat = new SimpleDateFormat("yyyy-MM-dd");
     private  Date parsedDate;
@@ -178,6 +178,83 @@ public class frmUtama extends javax.swing.JFrame {
     private javax.swing.JPanel jPanel1;
     private javax.swing.JScrollPane jScrollPane1;
     // End of variables declaration//GEN-END:variables
+    private JsonNode kirimRequestMobileJKN(String noRawat, String noBooking,
+            String jenisPasien, String endpoint, String taskId) throws Exception {
+        String responseBody;
+        try {
+            responseBody = (String) api.getRest().exchange(
+                    URL, HttpMethod.POST, requestEntity, String.class).getBody();
+        } catch (Exception e) {
+            simpanLogMobileJKN(noRawat, noBooking, jenisPasien, endpoint, taskId,
+                    requestJson, "EXCEPTION", e.getMessage(), false);
+            throw e;
+        }
+
+        try {
+            JsonNode responseRoot = mapper.readTree(responseBody);
+            JsonNode metadata = responseRoot.path("metadata");
+            String responseCode = metadata.path("code").asText();
+            String responseMessage = metadata.path("message").asText();
+            simpanLogMobileJKN(noRawat, noBooking, jenisPasien, endpoint, taskId,
+                    requestJson, responseCode, responseMessage,
+                    "200".equals(responseCode));
+            return responseRoot;
+        } catch (Exception e) {
+            simpanLogMobileJKN(noRawat, noBooking, jenisPasien, endpoint, taskId,
+                    requestJson, "EXCEPTION", e.getMessage(), false);
+            throw e;
+        }
+    }
+
+    private void simpanLogMobileJKN(String noRawat, String noBooking,
+            String jenisPasien, String endpoint, String taskId, String json,
+            String responseCode, String responseMessage, boolean sukses) {
+        PreparedStatement psLog = null;
+        String sql = "INSERT INTO log_kirim_taskid_mobilejkn "
+                + "(no_rawat, nobooking, jenis_pasien, endpoint, taskid, request_json, "
+                + "response_code, response_message, status, jumlah_coba, waktu_kirim) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW()) "
+                + "ON DUPLICATE KEY UPDATE "
+                + "jenis_pasien=VALUES(jenis_pasien), "
+                + "request_json=VALUES(request_json), "
+                + "response_code=VALUES(response_code), "
+                + "response_message=VALUES(response_message), "
+                + "status=VALUES(status), jumlah_coba=jumlah_coba+1, waktu_kirim=NOW()";
+        try {
+            if (koneksi == null || koneksi.isClosed()) {
+                koneksi = koneksiDB.condb();
+            }
+            psLog = koneksi.prepareStatement(sql);
+            psLog.setString(1, noRawat);
+            psLog.setString(2, noBooking);
+            psLog.setString(3, jenisPasien);
+            psLog.setString(4, endpoint);
+            psLog.setString(5, taskId == null ? "" : taskId);
+            psLog.setString(6, json);
+            psLog.setString(7, responseCode);
+            psLog.setString(8, batasiPesanLog(responseMessage));
+            psLog.setString(9, sukses ? "Sukses" : "Gagal");
+            psLog.executeUpdate();
+        } catch (Exception e) {
+            System.out.println("Gagal menyimpan log Mobile JKN : " + e);
+        } finally {
+            try {
+                if (psLog != null) {
+                    psLog.close();
+                }
+            } catch (Exception e) {
+                System.out.println("Gagal menutup statement log Mobile JKN : " + e);
+            }
+        }
+    }
+
+    private String batasiPesanLog(String pesan) {
+        if (pesan == null) {
+            return "";
+        }
+        return pesan.length() > 255 ? pesan.substring(0, 255) : pesan;
+    }
+
     private void jam(){
         ActionListener taskPerformer = new ActionListener(){
             private int nilai_jam;
@@ -247,85 +324,6 @@ public class frmUtama extends javax.swing.JFrame {
                     
                     try {
                         koneksi=koneksiDB.condb();
-                        TeksArea.append("Menjalankan WS tambah antrian Mobile JKN Pasien BPJS\n");
-                        
-                        //pasien JKN
-                        /*ps=koneksi.prepareStatement(
-                                "SELECT referensi_mobilejkn_bpjs.nobooking,referensi_mobilejkn_bpjs.no_rawat,reg_periksa.no_rkm_medis,pasien.nm_pasien,referensi_mobilejkn_bpjs.nohp,referensi_mobilejkn_bpjs.nomorkartu,"+
-                                "referensi_mobilejkn_bpjs.nik,referensi_mobilejkn_bpjs.tanggalperiksa,poliklinik.nm_poli,dokter.nm_dokter,referensi_mobilejkn_bpjs.jampraktek,"+
-                                "referensi_mobilejkn_bpjs.jeniskunjungan,referensi_mobilejkn_bpjs.nomorreferensi,referensi_mobilejkn_bpjs.status,referensi_mobilejkn_bpjs.validasi,"+
-                                "referensi_mobilejkn_bpjs.kodepoli,referensi_mobilejkn_bpjs.pasienbaru,referensi_mobilejkn_bpjs.kodedokter,referensi_mobilejkn_bpjs.jampraktek,"+
-                                "referensi_mobilejkn_bpjs.nomorantrean,referensi_mobilejkn_bpjs.angkaantrean,referensi_mobilejkn_bpjs.estimasidilayani,referensi_mobilejkn_bpjs.sisakuotajkn,"+
-                                "referensi_mobilejkn_bpjs.kuotajkn,referensi_mobilejkn_bpjs.sisakuotanonjkn,referensi_mobilejkn_bpjs.kuotanonjkn "+
-                                "FROM referensi_mobilejkn_bpjs INNER JOIN reg_periksa ON referensi_mobilejkn_bpjs.no_rawat=reg_periksa.no_rawat "+
-                                "INNER JOIN pasien ON reg_periksa.no_rkm_medis=pasien.no_rkm_medis "+
-                                "INNER JOIN poliklinik ON reg_periksa.kd_poli=poliklinik.kd_poli "+
-                                "INNER JOIN dokter ON reg_periksa.kd_dokter=dokter.kd_dokter "+
-                                "WHERE referensi_mobilejkn_bpjs.statuskirim='Belum' and referensi_mobilejkn_bpjs.tanggalperiksa between "+
-                                (Tanggal1.getText().equals(Tanggal2.getText())?"SUBDATE('"+Tanggal2.getText()+"',INTERVAL 6 DAY) and '"+Tanggal2.getText()+"'":"'"+Tanggal1.getText()+"' and '"+Tanggal2.getText()+"'")+
-                                "order by referensi_mobilejkn_bpjs.tanggalperiksa");
-                        try {
-                            rs=ps.executeQuery();
-                            while(rs.next()){
-                                try {     
-                                    headers = new HttpHeaders();
-                                    headers.setContentType(MediaType.APPLICATION_JSON);
-                                    headers.add("x-cons-id",koneksiDB.CONSIDAPIMOBILEJKN());
-                                    utc=String.valueOf(api.GetUTCdatetimeAsString());
-                                    headers.add("x-timestamp",utc);
-                                    headers.add("x-signature",api.getHmac(utc));
-                                    headers.add("user_key",koneksiDB.USERKEYAPIMOBILEJKN());
-                                    requestJson ="{" +
-                                                    "\"kodebooking\": \""+rs.getString("nobooking")+"\"," +
-                                                    "\"jenispasien\": \"JKN\"," +
-                                                    "\"nomorkartu\": \""+rs.getString("nomorkartu")+"\"," +
-                                                    "\"nik\": \""+rs.getString("nik")+"\"," +
-                                                    "\"nohp\": \""+rs.getString("nohp")+"\"," +
-                                                    "\"kodepoli\": \""+rs.getString("kodepoli")+"\"," +
-                                                    "\"namapoli\": \""+rs.getString("nm_poli")+"\"," +
-                                                    "\"pasienbaru\": "+rs.getString("pasienbaru")+"," +
-                                                    "\"norm\": \""+rs.getString("no_rkm_medis")+"\"," +
-                                                    "\"tanggalperiksa\": \""+rs.getString("tanggalperiksa")+"\"," +
-                                                    "\"kodedokter\": "+rs.getString("kodedokter")+"," +
-                                                    "\"namadokter\": \""+rs.getString("nm_dokter")+"\"," +
-                                                    "\"jampraktek\": \""+rs.getString("jampraktek")+"\"," +
-                                                    "\"jeniskunjungan\": "+rs.getString("jeniskunjungan").substring(0,1)+"," +
-                                                    "\"nomorreferensi\": \""+rs.getString("nomorreferensi")+"\"," +
-                                                    "\"nomorantrean\": \""+rs.getString("nomorantrean")+"\"," +
-                                                    "\"angkaantrean\": "+Integer.parseInt(rs.getString("angkaantrean"))+"," +
-                                                    "\"estimasidilayani\": "+rs.getString("estimasidilayani")+"," +
-                                                    "\"sisakuotajkn\": "+rs.getString("sisakuotajkn")+"," +
-                                                    "\"kuotajkn\": "+rs.getString("kuotajkn")+"," +
-                                                    "\"sisakuotanonjkn\": "+rs.getString("sisakuotanonjkn")+"," +
-                                                    "\"kuotanonjkn\": "+rs.getString("kuotanonjkn")+"," +
-                                                    "\"keterangan\": \"Peserta harap 30 menit lebih awal guna pencatatan administrasi.\"" +
-                                                "}";
-                                    TeksArea.append("JSON : "+requestJson+"\n");
-                                    requestEntity = new HttpEntity(requestJson,headers);
-                                    URL = link+"/antrean/add";	
-                                    System.out.println("URL : "+URL);
-                                    //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                    root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                    nameNode = root.path("metadata");
-                                    if(nameNode.path("code").asText().equals("200")||nameNode.path("code").asText().equals("208")||nameNode.path("message").asText().equals("Ok")){
-                                        Sequel.queryu2("update referensi_mobilejkn_bpjs set statuskirim='Sudah' where nobooking='"+rs.getString("nobooking")+"'");
-                                    }   
-                                    TeksArea.append("respon WS BPJS : "+nameNode.path("code").asText()+" "+nameNode.path("message").asText()+"\n");
-                                }catch (Exception ex) {
-                                    System.out.println("Notifikasi Bridging : "+ex);
-                                }
-                            }
-                        } catch (Exception ex) {
-                            System.out.println("Notif Ketersediaan : "+ex);
-                        } finally{
-                            if(rs!=null){
-                                rs.close();
-                            }
-                            if(ps!=null){
-                                ps.close();
-                            }
-                        }*/
-                        
                         TeksArea.append("Menjalankan WS batal antrian Mobile JKN Pasien BPJS\n");
                         ps=koneksi.prepareStatement(
                                 "SELECT * FROM referensi_mobilejkn_bpjs_batal where referensi_mobilejkn_bpjs_batal.statuskirim='Belum' and referensi_mobilejkn_bpjs_batal.tanggalbatal between "+(Tanggal1.getText().equals(Tanggal2.getText())?"SUBDATE('"+Tanggal2.getText()+"',INTERVAL 6 DAY) and '"+Tanggal2.getText()+"'":"'"+Tanggal1.getText()+"' and '"+Tanggal2.getText()+"'"));
@@ -349,7 +347,8 @@ public class frmUtama extends javax.swing.JFrame {
                                     URL = link+"/antrean/batal";	
                                     System.out.println("URL : "+URL);
                                     //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                    root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                        root = kirimRequestMobileJKN(rs.getString("no_rawat_batal"),
+                                            rs.getString("nobooking"), "JKN", "/antrean/batal", "");
                                     nameNode = root.path("metadata");
                                     if(nameNode.path("code").asText().equals("200")){
                                         Sequel.queryu2("update referensi_mobilejkn_bpjs_batal set statuskirim='Sudah' where nomorreferensi='"+rs.getString("nomorreferensi")+"'");
@@ -376,7 +375,8 @@ public class frmUtama extends javax.swing.JFrame {
                                                     URL = link+"/antrean/updatewaktu";	
                                                     System.out.println("URL : "+URL);
                                                     //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                    root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                        root = kirimRequestMobileJKN(rs.getString("no_rawat_batal"),
+                                                            rs.getString("nobooking"), "JKN", "/antrean/updatewaktu", "99");
                                                     nameNode = root.path("metadata");
                                                     if(!nameNode.path("code").asText().equals("200")){
                                                         Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='99' and no_rawat='"+rs.getString("no_rawat")+"'");
@@ -420,12 +420,20 @@ public class frmUtama extends javax.swing.JFrame {
                         try {
                             rs=ps.executeQuery();
                             while(rs.next()){
-                                task3="";task4="";task5="";task6="";task7="";task99="";
+                                task1="";task2="";task3="";task4="";task5="";task6="";task7="";task99="";
                                 ps2=koneksi.prepareStatement("select referensi_mobilejkn_bpjs_taskid.taskid from referensi_mobilejkn_bpjs_taskid where referensi_mobilejkn_bpjs_taskid.no_rawat=?");
                                 try {
                                    ps2.setString(1,rs.getString("no_rawat"));
                                    rs2=ps2.executeQuery();
                                    while(rs2.next()){
+                                       if(rs2.getString("taskid").equals("1")){
+                                           task1="Sudah";
+                                       }
+                                       
+                                       if(rs2.getString("taskid").equals("2")){
+                                           task2="Sudah";
+                                       }
+                                       
                                        if(rs2.getString("taskid").equals("3")){
                                            task3="Sudah";
                                        }
@@ -456,7 +464,91 @@ public class frmUtama extends javax.swing.JFrame {
                                     }
                                 }
                                 
-                                if(task3.equals("")){
+                                if(task1.equals("")){
+                                    modulus = 0;
+
+                                    try {
+                                       modulus = Integer.parseInt(rs.getString("no_rawat").substring(13, 14));
+                                    } catch (Exception var219) {
+                                       modulus = 0;
+                                    }
+                                    
+                                    modulus = modulus % 7;
+                                    datajam = Sequel.cariIsi("select SUBDATE(referensi_mobilejkn_bpjs.validasi, INTERVAL " + (33 + modulus) + " MINUTE)  from referensi_mobilejkn_bpjs where referensi_mobilejkn_bpjs.no_rawat=?", rs.getString("no_rawat"));
+                                    if (!datajam.equals("") && Sequel.menyimpantf2("referensi_mobilejkn_bpjs_taskid", "?,?,?", "task id", 3, new String[]{rs.getString("no_rawat"), "1", datajam})) {
+                                       parsedDate = dateFormat.parse(datajam);
+
+                                       try {
+                                          TeksArea.append("Menjalankan WS taskid mulai tunggu poli Mobile JKN Pasien BPJS\n");
+                                          headers = new HttpHeaders();
+                                          headers.setContentType(MediaType.APPLICATION_JSON);
+                                          headers.add("x-cons-id", koneksiDB.CONSIDAPIMOBILEJKN());
+                                          utc = String.valueOf(api.GetUTCdatetimeAsString());
+                                          headers.add("x-timestamp", utc);
+                                          headers.add("x-signature", api.getHmac(utc));
+                                          headers.add("user_key", koneksiDB.USERKEYAPIMOBILEJKN());
+                                          requestJson = "{\"kodebooking\": \"" + rs.getString("nobooking") + "\",\"taskid\": \"1\",\"waktu\": \"" + parsedDate.getTime() + "\"}";
+                                          TeksArea.append("JSON : " + requestJson + "\n");
+                                          requestEntity = new HttpEntity(requestJson, headers);
+                                          URL = link + "/antrean/updatewaktu";
+                                          System.out.println("URL : " + URL);
+                                          root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                              rs.getString("nobooking"), "JKN", "/antrean/updatewaktu", "1");
+                                          nameNode = root.path("metadata");
+                                          if (!nameNode.path("code").asText().equals("200")) {
+                                             Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='1' and no_rawat='" + rs.getString("no_rawat") + "'");
+                                          }
+
+                                          TeksArea.append("respon WS BPJS : " + nameNode.path("code").asText() + " " + nameNode.path("message").asText() + "\n");
+                                       } catch (Exception ex) {
+                                          System.out.println("Notifikasi Bridging : " + ex);
+                                       }
+                                    }
+                                }
+                                
+                                if(task1.equals("Sudah")&&task2.equals("")){
+                                    modulus = 0;
+
+                                    try {
+                                       modulus = Integer.parseInt(rs.getString("no_rawat").substring(13, 14));
+                                    } catch (Exception var219) {
+                                       modulus = 0;
+                                    }
+                                    
+                                    modulus = modulus % 4;
+                                    datajam = Sequel.cariIsi("select SUBDATE(referensi_mobilejkn_bpjs.validasi, INTERVAL " + (18 + modulus) + " MINUTE)  from referensi_mobilejkn_bpjs where referensi_mobilejkn_bpjs.no_rawat=?", rs.getString("no_rawat"));
+                                    if (!datajam.equals("") && Sequel.menyimpantf2("referensi_mobilejkn_bpjs_taskid", "?,?,?", "task id", 3, new String[]{rs.getString("no_rawat"), "2", datajam})) {
+                                       parsedDate = dateFormat.parse(datajam);
+
+                                       try {
+                                          TeksArea.append("Menjalankan WS taskid mulai tunggu poli Mobile JKN Pasien BPJS\n");
+                                          headers = new HttpHeaders();
+                                          headers.setContentType(MediaType.APPLICATION_JSON);
+                                          headers.add("x-cons-id", koneksiDB.CONSIDAPIMOBILEJKN());
+                                          utc = String.valueOf(api.GetUTCdatetimeAsString());
+                                          headers.add("x-timestamp", utc);
+                                          headers.add("x-signature", api.getHmac(utc));
+                                          headers.add("user_key", koneksiDB.USERKEYAPIMOBILEJKN());
+                                          requestJson = "{\"kodebooking\": \"" + rs.getString("nobooking") + "\",\"taskid\": \"2\",\"waktu\": \"" + parsedDate.getTime() + "\"}";
+                                          TeksArea.append("JSON : " + requestJson + "\n");
+                                          requestEntity = new HttpEntity(requestJson, headers);
+                                          URL = link + "/antrean/updatewaktu";
+                                          System.out.println("URL : " + URL);
+                                          root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                              rs.getString("nobooking"), "JKN", "/antrean/updatewaktu", "2");
+                                          nameNode = root.path("metadata");
+                                          if (!nameNode.path("code").asText().equals("200")) {
+                                             Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='2' and no_rawat='" + rs.getString("no_rawat") + "'");
+                                          }
+
+                                          TeksArea.append("respon WS BPJS : " + nameNode.path("code").asText() + " " + nameNode.path("message").asText() + "\n");
+                                       } catch (Exception ex) {
+                                          System.out.println("Notifikasi Bridging : " + ex);
+                                       }
+                                    }
+                                }
+                                
+                                if(task2.equals("Sudah")&&task3.equals("")){
                                     datajam=Sequel.cariIsi("select referensi_mobilejkn_bpjs.validasi from referensi_mobilejkn_bpjs where referensi_mobilejkn_bpjs.no_rawat=?",rs.getString("no_rawat"));
                                     if(!datajam.equals("")){
                                         if(Sequel.menyimpantf2("referensi_mobilejkn_bpjs_taskid","?,?,?","task id",3,new String[]{rs.getString("no_rawat"),"3",datajam})==true){
@@ -480,7 +572,8 @@ public class frmUtama extends javax.swing.JFrame {
                                                 URL = link+"/antrean/updatewaktu";	
                                                 System.out.println("URL : "+URL);
                                                 //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                    rs.getString("nobooking"), "JKN", "/antrean/updatewaktu", "3");
                                                 nameNode = root.path("metadata");
                                                 if(!nameNode.path("code").asText().equals("200")){
                                                     Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='3' and no_rawat='"+rs.getString("no_rawat")+"'");
@@ -520,7 +613,8 @@ public class frmUtama extends javax.swing.JFrame {
                                                 URL = link+"/antrean/updatewaktu";	
                                                 System.out.println("URL : "+URL);
                                                 //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                    rs.getString("nobooking"), "JKN", "/antrean/updatewaktu", "4");
                                                 nameNode = root.path("metadata");
                                                 if(!nameNode.path("code").asText().equals("200")){
                                                     Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='4' and no_rawat='"+rs.getString("no_rawat")+"'");
@@ -560,7 +654,8 @@ public class frmUtama extends javax.swing.JFrame {
                                                 URL = link+"/antrean/updatewaktu";	
                                                 System.out.println("URL : "+URL);
                                                 //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                    rs.getString("nobooking"), "JKN", "/antrean/updatewaktu", "5");
                                                 nameNode = root.path("metadata");
                                                 if(!nameNode.path("code").asText().equals("200")){
                                                     Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='5' and no_rawat='"+rs.getString("no_rawat")+"'");
@@ -596,7 +691,8 @@ public class frmUtama extends javax.swing.JFrame {
                                             URL = link+"/antrean/farmasi/add";	
                                             System.out.println("URL : "+URL);
                                             //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                            root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                    rs.getString("nobooking"), "JKN", "/antrean/farmasi/add", "");
                                             nameNode = root.path("metadata");
                                             TeksArea.append("respon WS BPJS : "+nameNode.path("code").asText()+" "+nameNode.path("message").asText()+"\n");
                                         }catch (Exception ex) {
@@ -627,7 +723,8 @@ public class frmUtama extends javax.swing.JFrame {
                                                 URL = link+"/antrean/updatewaktu";	
                                                 System.out.println("URL : "+URL);
                                                 //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                    rs.getString("nobooking"), "JKN", "/antrean/updatewaktu", "6");
                                                 nameNode = root.path("metadata");
                                                 if(!nameNode.path("code").asText().equals("200")){
                                                     Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='6' and no_rawat='"+rs.getString("no_rawat")+"'");
@@ -664,7 +761,8 @@ public class frmUtama extends javax.swing.JFrame {
                                                 URL = link+"/antrean/updatewaktu";	
                                                 System.out.println("URL : "+URL);
                                                 //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                    rs.getString("nobooking"), "JKN", "/antrean/updatewaktu", "7");
                                                 nameNode = root.path("metadata");
                                                 if(!nameNode.path("code").asText().equals("200")){
                                                     Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='7' and no_rawat='"+rs.getString("no_rawat")+"'");
@@ -701,7 +799,8 @@ public class frmUtama extends javax.swing.JFrame {
                                                 URL = link+"/antrean/updatewaktu";	
                                                 System.out.println("URL : "+URL);
                                                 //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                    rs.getString("nobooking"), "JKN", "/antrean/updatewaktu", "99");
                                                 nameNode = root.path("metadata");
                                                 if(!nameNode.path("code").asText().equals("200")){
                                                     Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='99' and no_rawat='"+rs.getString("no_rawat")+"'");
@@ -745,12 +844,20 @@ public class frmUtama extends javax.swing.JFrame {
                                         kodedokter=Sequel.cariIsi("select maping_dokter_dpjpvclaim.kd_dokter_bpjs from maping_dokter_dpjpvclaim where maping_dokter_dpjpvclaim.kd_dokter=?",rs.getString("kd_dokter"));
                                         kodepoli=Sequel.cariIsi("select maping_poli_bpjs.kd_poli_bpjs from maping_poli_bpjs where maping_poli_bpjs.kd_poli_rs=?",rs.getString("kd_poli"));
                                         if((!kodedokter.equals(""))&&(!kodepoli.equals(""))){
-                                            task3="";task4="";task5="";task6="";task7="";task99="";
+                                            task1="";task2="";task3="";task4="";task5="";task6="";task7="";task99="";
                                             ps3=koneksi.prepareStatement("select referensi_mobilejkn_bpjs_taskid.taskid from referensi_mobilejkn_bpjs_taskid where referensi_mobilejkn_bpjs_taskid.no_rawat=?");
                                             try {
                                                ps3.setString(1,rs.getString("no_rawat"));
                                                rs3=ps3.executeQuery();
                                                while(rs3.next()){
+                                                   if(rs3.getString("taskid").equals("1")){
+                                                       task1="Sudah";
+                                                   }
+                                                   
+                                                   if(rs3.getString("taskid").equals("2")){
+                                                       task2="Sudah";
+                                                   }
+                                                   
                                                    if(rs3.getString("taskid").equals("3")){
                                                        task3="Sudah";
                                                    }
@@ -781,7 +888,7 @@ public class frmUtama extends javax.swing.JFrame {
                                                 }
                                             }
                                             
-                                            if(task3.equals("")){
+                                            if(task1.equals("")){
                                                 try {     
                                                     datajam=Sequel.cariIsi("select DATE_ADD(concat('"+rs.getString("tgl_registrasi")+"',' ','"+rs2.getString("jam_mulai")+"'),INTERVAL "+(Integer.parseInt(rs.getString("no_reg"))*5)+" MINUTE) ");
                                                     parsedDate = dateFormat.parse(datajam);
@@ -823,15 +930,99 @@ public class frmUtama extends javax.swing.JFrame {
                                                         URL = link+"/antrean/add";	
                                                         System.out.println("URL : "+URL);
                                                         //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                        root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                        root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                            rs.getString("no_rawat"), "NON JKN", "/antrean/add", "");
                                                         nameNode = root.path("metadata");  
                                                         TeksArea.append("respon WS BPJS : "+nameNode.path("code").asText()+" "+nameNode.path("message").asText()+"\n");
                                                     }
                                                 }catch (Exception ex) {
                                                     System.out.println("Notifikasi Bridging : "+ex);
                                                 }
+                                                
+                                                modulus = 0;
 
+                                                try {
+                                                   modulus = Integer.parseInt(rs.getString("no_rawat").substring(13, 14));
+                                                } catch (Exception var219) {
+                                                   modulus = 0;
+                                                }
 
+                                                modulus = modulus % 9;
+                                                datajam = Sequel.cariIsi("select SUBDATE(if(concat(reg_periksa.tgl_registrasi,' ',reg_periksa.jam_reg)>concat('"+rs.getString("tgl_registrasi")+"',' ','"+rs2.getString("jam_mulai")+"'),concat(reg_periksa.tgl_registrasi,' ',reg_periksa.jam_reg),concat('"+rs.getString("tgl_registrasi")+"',' ','"+rs2.getString("jam_mulai")+"')), INTERVAL " + (38 + modulus) + " MINUTE) from reg_periksa where reg_periksa.no_rawat=?", rs.getString("no_rawat"));
+                                                if (!datajam.equals("") && Sequel.menyimpantf2("referensi_mobilejkn_bpjs_taskid", "?,?,?", "task id", 3, new String[]{rs.getString("no_rawat"), "1", datajam})) {
+                                                   parsedDate = dateFormat.parse(datajam);
+
+                                                   try {
+                                                      TeksArea.append("Menjalankan WS taskid mulai tunggu poli Mobile JKN Pasien BPJS\n");
+                                                      headers = new HttpHeaders();
+                                                      headers.setContentType(MediaType.APPLICATION_JSON);
+                                                      headers.add("x-cons-id", koneksiDB.CONSIDAPIMOBILEJKN());
+                                                      utc = String.valueOf(api.GetUTCdatetimeAsString());
+                                                      headers.add("x-timestamp", utc);
+                                                      headers.add("x-signature", api.getHmac(utc));
+                                                      headers.add("user_key", koneksiDB.USERKEYAPIMOBILEJKN());
+                                                      requestJson = "{\"kodebooking\": \"" + rs.getString("no_rawat") + "\",\"taskid\": \"1\",\"waktu\": \"" + parsedDate.getTime() + "\"}";
+                                                      TeksArea.append("JSON : " + requestJson + "\n");
+                                                      requestEntity = new HttpEntity(requestJson, headers);
+                                                      URL = link + "/antrean/updatewaktu";
+                                                      System.out.println("URL : " + URL);
+                                                          root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                              rs.getString("no_rawat"), "NON JKN", "/antrean/updatewaktu", "1");
+                                                      nameNode = root.path("metadata");
+                                                      if (!nameNode.path("code").asText().equals("200")) {
+                                                         Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='1' and no_rawat='" + rs.getString("no_rawat") + "'");
+                                                      }
+
+                                                      TeksArea.append("respon WS BPJS : " + nameNode.path("code").asText() + " " + nameNode.path("message").asText() + "\n");
+                                                   } catch (Exception ex) {
+                                                      System.out.println("Notifikasi Bridging : " + ex);
+                                                   }
+                                                }
+                                            }
+                                            
+                                            if(task1.equals("Sudah")&&task2.equals("")){
+                                                modulus = 0;
+
+                                                try {
+                                                   modulus = Integer.parseInt(rs.getString("no_rawat").substring(13, 14));
+                                                } catch (Exception var219) {
+                                                   modulus = 0;
+                                                }
+
+                                                modulus = modulus % 6;
+                                                datajam = Sequel.cariIsi("select SUBDATE(if(concat(reg_periksa.tgl_registrasi,' ',reg_periksa.jam_reg)>concat('"+rs.getString("tgl_registrasi")+"',' ','"+rs2.getString("jam_mulai")+"'),concat(reg_periksa.tgl_registrasi,' ',reg_periksa.jam_reg),concat('"+rs.getString("tgl_registrasi")+"',' ','"+rs2.getString("jam_mulai")+"')), INTERVAL " + (13 + modulus) + " MINUTE) from reg_periksa where reg_periksa.no_rawat=?", rs.getString("no_rawat"));
+                                                if (!datajam.equals("") && Sequel.menyimpantf2("referensi_mobilejkn_bpjs_taskid", "?,?,?", "task id", 3, new String[]{rs.getString("no_rawat"), "2", datajam})) {
+                                                   parsedDate = dateFormat.parse(datajam);
+
+                                                   try {
+                                                      TeksArea.append("Menjalankan WS taskid mulai tunggu poli Mobile JKN Pasien BPJS\n");
+                                                      headers = new HttpHeaders();
+                                                      headers.setContentType(MediaType.APPLICATION_JSON);
+                                                      headers.add("x-cons-id", koneksiDB.CONSIDAPIMOBILEJKN());
+                                                      utc = String.valueOf(api.GetUTCdatetimeAsString());
+                                                      headers.add("x-timestamp", utc);
+                                                      headers.add("x-signature", api.getHmac(utc));
+                                                      headers.add("user_key", koneksiDB.USERKEYAPIMOBILEJKN());
+                                                      requestJson = "{\"kodebooking\": \"" + rs.getString("no_rawat") + "\",\"taskid\": \"2\",\"waktu\": \"" + parsedDate.getTime() + "\"}";
+                                                      TeksArea.append("JSON : " + requestJson + "\n");
+                                                      requestEntity = new HttpEntity(requestJson, headers);
+                                                      URL = link + "/antrean/updatewaktu";
+                                                      System.out.println("URL : " + URL);
+                                                          root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                              rs.getString("no_rawat"), "NON JKN", "/antrean/updatewaktu", "2");
+                                                      nameNode = root.path("metadata");
+                                                      if (!nameNode.path("code").asText().equals("200")) {
+                                                         Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='2' and no_rawat='" + rs.getString("no_rawat") + "'");
+                                                      }
+
+                                                      TeksArea.append("respon WS BPJS : " + nameNode.path("code").asText() + " " + nameNode.path("message").asText() + "\n");
+                                                   } catch (Exception ex) {
+                                                      System.out.println("Notifikasi Bridging : " + ex);
+                                                   }
+                                                }
+                                            }
+                                            
+                                            if(task2.equals("Sudah")&&task3.equals("")){
                                                 datajam=Sequel.cariIsi("select if(concat(reg_periksa.tgl_registrasi,' ',reg_periksa.jam_reg)>concat('"+rs.getString("tgl_registrasi")+"',' ','"+rs2.getString("jam_mulai")+"'),concat(reg_periksa.tgl_registrasi,' ',reg_periksa.jam_reg),concat('"+rs.getString("tgl_registrasi")+"',' ','"+rs2.getString("jam_mulai")+"')) as tanggal from reg_periksa where reg_periksa.no_rawat=?",rs.getString("no_rawat"));
                                                 if(!datajam.equals("")){
                                                     if(Sequel.menyimpantf2("referensi_mobilejkn_bpjs_taskid","?,?,?","task id",3,new String[]{rs.getString("no_rawat"),"3",datajam})==true){
@@ -855,7 +1046,8 @@ public class frmUtama extends javax.swing.JFrame {
                                                             URL = link+"/antrean/updatewaktu";	
                                                             System.out.println("URL : "+URL);
                                                             //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                            root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                                root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                                    rs.getString("no_rawat"), "NON JKN", "/antrean/updatewaktu", "3");
                                                             nameNode = root.path("metadata");
                                                             if(!nameNode.path("code").asText().equals("200")){
                                                                 Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='3' and no_rawat='"+rs.getString("no_rawat")+"'");
@@ -895,7 +1087,8 @@ public class frmUtama extends javax.swing.JFrame {
                                                             URL = link+"/antrean/updatewaktu";	
                                                             System.out.println("URL : "+URL);
                                                             //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                            root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                                root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                                    rs.getString("no_rawat"), "NON JKN", "/antrean/updatewaktu", "4");
                                                             nameNode = root.path("metadata");
                                                             if(!nameNode.path("code").asText().equals("200")){
                                                                 Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='4' and no_rawat='"+rs.getString("no_rawat")+"'");
@@ -935,7 +1128,8 @@ public class frmUtama extends javax.swing.JFrame {
                                                             URL = link+"/antrean/updatewaktu";	
                                                             System.out.println("URL : "+URL);
                                                             //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                            root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                                root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                                    rs.getString("no_rawat"), "NON JKN", "/antrean/updatewaktu", "5");
                                                             nameNode = root.path("metadata");
                                                             if(!nameNode.path("code").asText().equals("200")){
                                                                 Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='5' and no_rawat='"+rs.getString("no_rawat")+"'");
@@ -971,7 +1165,8 @@ public class frmUtama extends javax.swing.JFrame {
                                                         URL = link+"/antrean/farmasi/add";	
                                                         System.out.println("URL : "+URL);
                                                         //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                        root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                        root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                            rs.getString("no_rawat"), "NON JKN", "/antrean/farmasi/add", "");
                                                         nameNode = root.path("metadata");
                                                         TeksArea.append("respon WS BPJS : "+nameNode.path("code").asText()+" "+nameNode.path("message").asText()+"\n");
                                                     }catch (Exception ex) {
@@ -1002,7 +1197,8 @@ public class frmUtama extends javax.swing.JFrame {
                                                             URL = link+"/antrean/updatewaktu";	
                                                             System.out.println("URL : "+URL);
                                                             //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                            root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                                root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                                    rs.getString("no_rawat"), "NON JKN", "/antrean/updatewaktu", "6");
                                                             nameNode = root.path("metadata");
                                                             if(!nameNode.path("code").asText().equals("200")){
                                                                 Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='6' and no_rawat='"+rs.getString("no_rawat")+"'");
@@ -1039,7 +1235,8 @@ public class frmUtama extends javax.swing.JFrame {
                                                             URL = link+"/antrean/updatewaktu";	
                                                             System.out.println("URL : "+URL);
                                                             //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                            root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                                root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                                    rs.getString("no_rawat"), "NON JKN", "/antrean/updatewaktu", "7");
                                                             nameNode = root.path("metadata");
                                                             if(!nameNode.path("code").asText().equals("200")){
                                                                 Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='7' and no_rawat='"+rs.getString("no_rawat")+"'");
@@ -1076,7 +1273,8 @@ public class frmUtama extends javax.swing.JFrame {
                                                             URL = link+"/antrean/updatewaktu";	
                                                             System.out.println("URL : "+URL);
                                                             //System.out.println(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
-                                                            root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.POST, requestEntity, String.class).getBody());
+                                                                root = kirimRequestMobileJKN(rs.getString("no_rawat"),
+                                                                    rs.getString("no_rawat"), "NON JKN", "/antrean/updatewaktu", "99");
                                                             nameNode = root.path("metadata");
                                                             if(!nameNode.path("code").asText().equals("200")){
                                                                 Sequel.queryu2("delete from referensi_mobilejkn_bpjs_taskid where taskid='99' and no_rawat='"+rs.getString("no_rawat")+"'");
